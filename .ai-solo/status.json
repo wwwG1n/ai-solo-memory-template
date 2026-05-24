@@ -1,0 +1,8 @@
+{
+  "phase": "planning",
+  "owner": "solo_plan",
+  "change_id": null,
+  "summary": "Bootstrap state. Read the durable memory files, write the plan artifact, then continue execution yourself if no blocker remains.",
+  "updated_at": "2026-05-17T00:00:00Z",
+  "execution_gate": "plan_then_execute_same_assistant"
+}
