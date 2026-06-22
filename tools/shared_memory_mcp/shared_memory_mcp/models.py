@@ -10,6 +10,14 @@ Severity = Literal["info", "low", "medium", "high", "critical"]
 
 PHASES: set[str] = {"planning", "approved", "executing", "review_pending", "fix_pending", "done"}
 SEVERITIES: set[str] = {"info", "low", "medium", "high", "critical"}
+ALLOWED_PHASE_TRANSITIONS: dict[str, set[str]] = {
+    "planning": {"planning", "approved", "executing"},
+    "approved": {"approved", "executing", "planning"},
+    "executing": {"executing", "review_pending", "planning"},
+    "review_pending": {"review_pending", "fix_pending", "planning", "done"},
+    "fix_pending": {"fix_pending", "review_pending", "planning"},
+    "done": {"done", "planning"},
+}
 
 
 def utc_now_iso() -> str:

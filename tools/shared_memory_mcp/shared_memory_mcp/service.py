@@ -3,7 +3,15 @@ from __future__ import annotations
 from dataclasses import asdict
 from typing import Any
 
-from .models import EventRecord, PHASES, SEVERITIES, ReviewFinding, WorkflowStatus, utc_now_iso
+from .models import (
+    ALLOWED_PHASE_TRANSITIONS,
+    EventRecord,
+    PHASES,
+    SEVERITIES,
+    ReviewFinding,
+    WorkflowStatus,
+    utc_now_iso,
+)
 from .store import SharedMemoryStore
 
 
@@ -81,6 +89,10 @@ class SharedMemoryService:
         event_kind: str = "status_update",
     ) -> dict[str, object]:
         self._validate_phase(phase)
+        current_status = self.store.read_status()
+        self._validate_transition(current_status.phase, phase)
+        if phase == "done":
+            self._validate_done_is_unblocked()
         status = WorkflowStatus(
             phase=phase,  # type: ignore[arg-type]
             owner=owner,
@@ -100,6 +112,23 @@ class SharedMemoryService:
             artifacts=[".ai-solo/status.json"],
         )
         return {"status": status.to_dict(), "event": event}
+
+    def advance_phase(
+        self,
+        phase: str,
+        summary: str,
+        change_id: str | None = None,
+        event_agent: str = "shared-memory-mcp",
+    ) -> dict[str, object]:
+        owner = self._default_owner_for_phase(phase)
+        return self.update_status(
+            phase=phase,
+            owner=owner,
+            summary=summary,
+            change_id=change_id,
+            event_agent=event_agent,
+            event_kind="phase_advanced",
+        )
 
     def render_action(
         self,
@@ -304,3 +333,31 @@ class SharedMemoryService:
     def _validate_severity(self, severity: str) -> None:
         if severity not in SEVERITIES:
             raise ValueError(f"Unsupported severity: {severity}")
+
+    def _validate_transition(self, current_phase: str, next_phase: str) -> None:
+        allowed = ALLOWED_PHASE_TRANSITIONS.get(current_phase, set())
+        if next_phase not in allowed:
+            raise ValueError(f"Unsupported phase transition: {current_phase} -> {next_phase}")
+
+    def _validate_done_is_unblocked(self) -> None:
+        review_content = self.store.read_review_findings()
+        if "No review findings recorded yet." in review_content:
+            raise ValueError("Cannot mark done before a review pass is recorded.")
+        open_lines = [
+            line
+            for line in review_content.splitlines()
+            if line.strip().lower() in {"- status: `open`", "- status: `reopened`"}
+        ]
+        if open_lines:
+            raise ValueError("Cannot mark done while review findings remain open.")
+
+    def _default_owner_for_phase(self, phase: str) -> str:
+        owner_by_phase = {
+            "planning": "solo_plan",
+            "approved": "solo_plan",
+            "executing": "solo_execute",
+            "review_pending": "solo_review",
+            "fix_pending": "solo_fix",
+            "done": "solo_review",
+        }
+        return owner_by_phase[phase]

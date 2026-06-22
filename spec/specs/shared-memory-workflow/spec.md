@@ -2,17 +2,17 @@
 
 ## Capability
 
-The repository SHALL provide a file-backed workflow memory layer so planning, implementation, review, and self-fix context survive new chats and new sessions.
+The repository SHALL provide a file-backed workflow memory layer so Codex planning, implementation, review, self-fix, validation, and recovery context survive new chats and new sessions.
 
 ### Requirement: Shared Active Workflow Memory
 
-WHEN an assistant begins substantive work,
+WHEN Codex begins substantive work,
 the system SHALL expose the active workflow state through `.ai-solo/`.
 
 #### Scenario: Read current phase and current action
 GIVEN a project using this template
-WHEN an assistant reads `.ai-solo/status.json` and `.ai-solo/current_action.md`
-THEN the assistant can determine the current phase and next required action
+WHEN Codex reads `.ai-solo/status.json` and `.ai-solo/current_action.md`
+THEN Codex can determine the current phase and next required action
 
 ### Requirement: Plan Artifact Exists Before Execution
 
@@ -21,9 +21,19 @@ the system SHALL require a saved planning artifact first.
 
 #### Scenario: Execution follows plan artifact
 GIVEN a non-trivial requested change
-WHEN the assistant begins production code edits
+WHEN Codex begins production code edits
 THEN `.ai-solo/plan.md` already exists
 AND `status.json.execution_gate` documents the plan-first policy
+
+### Requirement: Workflow Phase Transitions Are Controlled
+
+WHEN the shared-memory service updates workflow status,
+the system SHALL reject unsupported phase transitions.
+
+#### Scenario: Planning cannot jump to done
+GIVEN the workflow phase is `planning`
+WHEN a status update attempts to set the phase to `done`
+THEN the service rejects the update
 
 ### Requirement: Review Findings Control Phase Routing
 
@@ -51,3 +61,20 @@ the system SHALL prevent the workflow from reaching `done`.
 GIVEN a review containing an open `high` severity finding
 WHEN the next phase is computed
 THEN the system does not set the phase to `done`
+
+### Requirement: Workflow Validation Blocks Unsafe Closeout
+
+WHEN a non-trivial workflow is ready for closeout,
+the system SHALL provide a validation command that checks machine-readable workflow state.
+
+#### Scenario: Done requires recorded review
+GIVEN the workflow phase is `done`
+AND `.ai-solo/review_findings.md` still says no review has been recorded yet
+WHEN `scripts/validate_workflow.py` validates the workspace
+THEN validation fails
+
+#### Scenario: Formal plans require OpenSpec artifacts
+GIVEN `.ai-solo/plan.md` sets `risk_level: formal`
+AND `.ai-solo/plan.md` sets `openspec_required: true`
+WHEN the expected proposal or tasks file is missing
+THEN validation fails

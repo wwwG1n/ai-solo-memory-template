@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import threading
+import uuid
 from pathlib import Path
 
 from .models import EventRecord, WorkflowStatus
@@ -43,7 +44,13 @@ class SharedMemoryStore:
 
     def _write_text(self, path: Path, content: str) -> None:
         with self._lock:
-            path.write_text(content, encoding="utf-8")
+            self._atomic_write_text(path, content)
+
+    def _atomic_write_text(self, path: Path, content: str) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temp_path = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
+        temp_path.write_text(content, encoding="utf-8")
+        temp_path.replace(path)
 
     def read_status(self) -> WorkflowStatus:
         payload = json.loads(self.status_path.read_text(encoding="utf-8"))
@@ -51,9 +58,9 @@ class SharedMemoryStore:
 
     def write_status(self, status: WorkflowStatus) -> None:
         with self._lock:
-            self.status_path.write_text(
+            self._atomic_write_text(
+                self.status_path,
                 json.dumps(status.to_dict(), ensure_ascii=False, indent=2) + "\n",
-                encoding="utf-8",
             )
 
     def append_event(self, event: EventRecord) -> None:

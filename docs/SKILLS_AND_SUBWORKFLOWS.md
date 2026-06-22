@@ -24,6 +24,7 @@
   - Read `AGENTS.md`, `AI_CONTEXT.md`, the newest `COLDSTART_HANDOFF_*.md`, and `.ai-solo/` before substantive work.
 - `Planning And Ambiguity Gate`
   - Write the plan artifact first.
+  - Choose `trivial`, `standard`, or `formal` risk level.
   - If a decision-critical ambiguity remains, record it and ask the user instead of guessing.
 - `OpenSpec Gate`
   - Mandatory for medium and large changes.
@@ -36,3 +37,5 @@
   - Fix only recorded findings, then review again.
 - `Closure And Memory Refresh`
   - Mark the workflow done only after open findings are closed and durable memory is refreshed.
+- `Workflow Validation`
+  - Run `scripts/validate_workflow.py` before non-trivial closeout.

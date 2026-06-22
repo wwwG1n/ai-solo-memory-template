@@ -8,8 +8,8 @@ from pathlib import Path
 from scripts.bootstrap_project import (
     bootstrap_workspace,
     detect_python_bin,
-    render_cursor_mcp_config,
-    render_cursor_stdio_config,
+    render_codex_mcp_config,
+    render_codex_stdio_config,
     should_use_openspec,
 )
 
@@ -71,10 +71,10 @@ def test_should_use_openspec_flags_medium_and_large_changes() -> None:
     )
 
 
-def test_render_cursor_stdio_config_points_to_server() -> None:
+def test_render_codex_stdio_config_points_to_server() -> None:
     workspace = make_temp_dir("codex_test_ws_stdio_")
     try:
-        cfg = render_cursor_stdio_config(workspace)
+        cfg = render_codex_stdio_config(workspace)
         assert cfg["command"] == "python"
         assert str(workspace / "tools" / "shared_memory_mcp" / "serve.py") in cfg["args"][0]
         assert cfg["env"]["AI_SOLO_ROOT"] == str(workspace)
@@ -85,8 +85,11 @@ def test_render_cursor_stdio_config_points_to_server() -> None:
 def test_bootstrap_workspace_rewrites_placeholders() -> None:
     workspace = create_workspace(make_temp_dir("codex_test_ws_bootstrap_"))
     try:
-        (workspace / ".cursor").mkdir(parents=True, exist_ok=True)
-        (workspace / ".cursor" / "mcp.json").write_text("{}", encoding="utf-8")
+        (workspace / ".codex").mkdir(parents=True, exist_ok=True)
+        (workspace / ".codex" / "mcp.json").write_text(
+            json.dumps({"mcpServers": {"other-server": {"command": "other"}}}),
+            encoding="utf-8",
+        )
 
         bootstrap_workspace(workspace, create_venv=False, install_dev=False)
 
@@ -95,7 +98,7 @@ def test_bootstrap_workspace_rewrites_placeholders() -> None:
         status = json.loads((workspace / ".ai-solo" / "status.json").read_text(encoding="utf-8"))
         plan = (workspace / ".ai-solo" / "plan.md").read_text(encoding="utf-8")
         current_action = (workspace / ".ai-solo" / "current_action.md").read_text(encoding="utf-8")
-        cursor_mcp = json.loads((workspace / ".cursor" / "mcp.json").read_text(encoding="utf-8"))
+        codex_mcp = json.loads((workspace / ".codex" / "mcp.json").read_text(encoding="utf-8"))
 
         assert "REPLACE_WITH_PROJECT_ROOT" not in ai_context
         assert str(workspace) in ai_context
@@ -103,9 +106,28 @@ def test_bootstrap_workspace_rewrites_placeholders() -> None:
         assert str(workspace) in handoff_files[0].read_text(encoding="utf-8")
         assert "Bootstrap complete." in status["summary"]
         assert status["execution_gate"] == "plan_then_execute_same_assistant"
+        assert "risk_level: standard" in plan
         assert "Policy: `plan_then_execute_same_assistant`" in plan
-        assert "Read the request, decide whether the OpenSpec gate applies" in current_action
-        assert cursor_mcp["mcpServers"]["ai-solo-memory"]["command"] == "python"
+        assert "Read the request, choose `trivial`, `standard`, or `formal`" in current_action
+        assert codex_mcp["mcpServers"]["ai-solo-memory"]["command"] == "python"
+        assert codex_mcp["mcpServers"]["other-server"]["command"] == "other"
+    finally:
+        shutil.rmtree(workspace, ignore_errors=True)
+
+
+def test_bootstrap_preserves_real_plan_by_default() -> None:
+    workspace = create_workspace(make_temp_dir("codex_test_ws_preserve_"))
+    try:
+        (workspace / ".ai-solo" / "plan.md").write_text(
+            "# Working Plan\n\n## Scope\n\n- Requested outcome: keep me\n",
+            encoding="utf-8",
+        )
+
+        bootstrap_workspace(workspace, create_venv=False, install_dev=False)
+
+        plan = (workspace / ".ai-solo" / "plan.md").read_text(encoding="utf-8")
+        assert "keep me" in plan
+        assert "risk_level: standard" not in plan
     finally:
         shutil.rmtree(workspace, ignore_errors=True)
 
@@ -121,14 +143,14 @@ def test_detect_python_bin_prefers_workspace_venv() -> None:
         shutil.rmtree(workspace, ignore_errors=True)
 
 
-def test_render_cursor_mcp_config_uses_detected_python() -> None:
+def test_render_codex_mcp_config_uses_detected_python() -> None:
     workspace = make_temp_dir("codex_test_ws_mcp_")
     try:
         python_bin = workspace / ".venv" / "Scripts" / "python.exe"
         python_bin.parent.mkdir(parents=True, exist_ok=True)
         python_bin.write_text("", encoding="utf-8")
 
-        cfg = render_cursor_mcp_config(workspace)
+        cfg = render_codex_mcp_config(workspace)
 
         assert cfg["mcpServers"]["ai-solo-memory"]["command"] == str(python_bin)
     finally:

@@ -3,10 +3,10 @@
     "ai-solo-memory": {
       "command": "python",
       "args": [
-        "${workspaceFolder}/tools/shared_memory_mcp/serve.py"
+        "tools/shared_memory_mcp/serve.py"
       ],
       "env": {
-        "AI_SOLO_ROOT": "${workspaceFolder}"
+        "AI_SOLO_ROOT": "."
       }
     }
   }

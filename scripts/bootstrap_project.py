@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 HANDOFF_GLOB = "COLDSTART_HANDOFF_*.md"
+MCP_SERVER_NAME = "ai-solo-memory"
 
 
 def utc_now() -> str:
@@ -40,7 +41,7 @@ def should_use_openspec(
     )
 
 
-def render_cursor_stdio_config(workspace: Path) -> dict[str, object]:
+def render_codex_stdio_config(workspace: Path) -> dict[str, object]:
     python_bin = detect_python_bin(workspace)
     return {
         "command": str(python_bin),
@@ -51,11 +52,11 @@ def render_cursor_stdio_config(workspace: Path) -> dict[str, object]:
     }
 
 
-def render_cursor_mcp_config(workspace: Path) -> dict[str, object]:
+def render_codex_mcp_config(workspace: Path) -> dict[str, object]:
     python_bin = detect_python_bin(workspace)
     return {
         "mcpServers": {
-            "ai-solo-memory": {
+            MCP_SERVER_NAME: {
                 "command": str(python_bin),
                 "args": [
                     str(workspace / "tools" / "shared_memory_mcp" / "serve.py"),
@@ -66,6 +67,25 @@ def render_cursor_mcp_config(workspace: Path) -> dict[str, object]:
             }
         }
     }
+
+
+def should_refresh_template_file(path: Path, template_markers: tuple[str, ...], force: bool) -> bool:
+    if force or not path.exists():
+        return True
+    content = path.read_text(encoding="utf-8")
+    stripped = content.strip()
+    if not stripped:
+        return True
+    exact_templates = {"# Working Plan", "# Current Action"}
+    if stripped in exact_templates:
+        return True
+    return any(marker in content for marker in template_markers if marker not in exact_templates)
+
+
+def backup_if_forced(path: Path, force: bool) -> None:
+    if force and path.exists():
+        backup_path = path.with_suffix(path.suffix + ".bak")
+        backup_path.write_text(path.read_text(encoding="utf-8"), encoding="utf-8")
 
 
 def refresh_ai_context(workspace: Path) -> None:
@@ -99,7 +119,7 @@ def ensure_coldstart_handoff(workspace: Path) -> Path:
             "## Project Background",
             "",
             f"- Project name: `{workspace.name}`",
-            "- Domain: solo strong-model workflow with durable file-backed memory, OpenSpec gating, implementation, review, and self-fix",
+            "- Domain: Codex strong-model workflow with durable file-backed memory, OpenSpec gating, implementation, review, and self-fix",
             f"- Repo or workspace locations: `{workspace}`",
             "- High-level goal: keep planning, implementation, review, and recovery context reusable across new chats without copying private transcripts",
             "",
@@ -112,11 +132,11 @@ def ensure_coldstart_handoff(workspace: Path) -> Path:
             "",
             "## Persistent Context",
             "",
-            "- Stable terminology: the lead assistant owns planning, implementation, review, and self-fix through staged owners",
+            "- Stable terminology: the Codex lead owns planning, implementation, review, self-fix, validation, and closeout through staged owners",
             "- Durable rules: `.ai-solo/` is the active change source of truth; `AI_CONTEXT.md` is compact memory; this handoff is the detailed restart pack",
             "- Metrics or formulas: `high` and `critical` findings block `done`; `design_drift` routes back to `planning`",
             "- Environment constraints: shared-memory MCP is optional but preferred",
-            "- Key files and modules: `AGENTS.md`, `AI_CONTEXT.md`, `.ai-solo/`, `.cursor/rules/`, `tools/shared_memory_mcp/`, `spec/`",
+            "- Key files and modules: `AGENTS.md`, `AI_CONTEXT.md`, `.ai-solo/`, `.codex/mcp.json`, `tools/shared_memory_mcp/`, `spec/`",
             "- Workflow and code-style constraints: read both durable memory files before substantive work, keep them synchronized after meaningful rounds, and write plans detailed enough to execute directly",
             "",
             "## Current State",
@@ -124,8 +144,8 @@ def ensure_coldstart_handoff(workspace: Path) -> Path:
             "- Current objective: initialize the workflow for a real project",
             "- Current status: Bootstrap only",
             "- Latest blockers: None recorded",
-            "- Latest next step: connect Cursor to the shared-memory workflow and start the first planned change",
-            "- Latest important artifacts: `AI_CONTEXT.md`, this handoff file, `.ai-solo/`, and `.cursor/mcp.json`",
+            "- Latest next step: connect Codex to the shared-memory workflow and start the first planned change",
+            "- Latest important artifacts: `AI_CONTEXT.md`, this handoff file, `.ai-solo/`, and `.codex/mcp.json`",
             "",
             "## Experiments Snapshot",
             "",
@@ -139,7 +159,7 @@ def ensure_coldstart_handoff(workspace: Path) -> Path:
             "",
             "- Documents: `README.md`, `AGENTS.md`, `AI_CONTEXT.md`",
             "- Scripts: `scripts/bootstrap_project.py`, `tools/shared_memory_mcp/serve.py`",
-            "- Entry points: `.cursor/rules/`, `.cursor/mcp.json`",
+            "- Entry points: `AGENTS.md`, `.codex/mcp.json`",
             "- Results and artifacts: `.ai-solo/status.json`, `.ai-solo/current_action.md`, `.ai-solo/review_findings.md`",
             "",
             "## Completed Work",
@@ -173,7 +193,7 @@ def ensure_coldstart_handoff(workspace: Path) -> Path:
             "",
             "- User request: Bootstrapped the solo workflow template",
             "- Decisions or changes: Initialized durable memory files plus shared `.ai-solo/` state",
-            "- Files touched: `AI_CONTEXT.md`, this handoff file, `.ai-solo/`, `.cursor/mcp.json`",
+            "- Files touched: `AI_CONTEXT.md`, this handoff file, `.ai-solo/`, `.codex/mcp.json`",
             "- Experiment updates: None",
             "- New blockers or open questions: Keep the durable memory files synchronized with `.ai-solo/`",
             "",
@@ -183,25 +203,39 @@ def ensure_coldstart_handoff(workspace: Path) -> Path:
     return path
 
 
-def refresh_status(workspace: Path) -> None:
+def refresh_status(workspace: Path, force: bool = False) -> None:
     path = workspace / ".ai-solo" / "status.json"
     payload = json.loads(path.read_text(encoding="utf-8"))
+    if not force and payload.get("phase") != "planning":
+        return
+    if not force and "Bootstrap" not in str(payload.get("summary", "")):
+        return
     payload["summary"] = "Bootstrap complete. Read the durable memory files, write the plan artifact, then continue execution yourself if no blocker remains."
     payload["execution_gate"] = "plan_then_execute_same_assistant"
     payload["updated_at"] = utc_now()
     path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
-def refresh_plan(workspace: Path) -> None:
+def refresh_plan(workspace: Path, force: bool = False) -> None:
     path = workspace / ".ai-solo" / "plan.md"
+    if not should_refresh_template_file(path, ("`TBD`", "# Working Plan"), force):
+        return
+    backup_if_forced(path, force)
     body = "\n".join(
         [
+            "---",
+            "change_id: TBD",
+            "risk_level: standard",
+            "openspec_required: false",
+            "---",
+            "",
             "# Working Plan",
             "",
             "## Execution Gate",
             "",
             "- Policy: `plan_then_execute_same_assistant`",
-            "- Meaning: the lead assistant must write this plan before production code edits, then continue implementation itself once blockers are resolved.",
+            "- Meaning: the Codex lead must write this plan before production code edits, then continue implementation itself once blockers are resolved.",
+            "- Fast path: `risk_level: trivial` may use a compact plan for docs, comments, tiny typo fixes, and single-file low-risk bug fixes.",
             "",
             "## Scope",
             "",
@@ -233,8 +267,11 @@ def refresh_plan(workspace: Path) -> None:
     path.write_text(body, encoding="utf-8")
 
 
-def refresh_current_action(workspace: Path) -> None:
+def refresh_current_action(workspace: Path, force: bool = False) -> None:
     path = workspace / ".ai-solo" / "current_action.md"
+    if not should_refresh_template_file(path, ("# Current Action", "Read the request"), force):
+        return
+    backup_if_forced(path, force)
     body = "\n".join(
         [
             "# Current Action",
@@ -242,18 +279,20 @@ def refresh_current_action(workspace: Path) -> None:
             "## Owner",
             "",
             "- Current owner: `solo_plan`",
-            "- Owner meaning: The same lead assistant is currently in the planning stage.",
+            "- Owner meaning: The same Codex lead is currently in the planning stage.",
             "- Current phase: `planning`",
             "",
             "## Required Action",
             "",
-            "Read the request, decide whether the OpenSpec gate applies, and write a detailed plan before editing production code.",
+            "Read the request, choose `trivial`, `standard`, or `formal`, decide whether the OpenSpec gate applies, and write a plan before editing production code.",
             "",
-            "Every substantial plan should include the concrete implementation order, validation steps, risks, and a self-execution blueprint.",
+            "Every substantial plan should include frontmatter, concrete implementation order, validation steps, risks, and a self-execution blueprint.",
             "",
             "If behavior, API, schema, security intent, or evaluation protocol is unclear, record the blocker and ask the user instead of guessing.",
             "",
             "Under the default `plan_then_execute_same_assistant` gate, the assistant may continue implementation only after the plan artifact exists and blockers are resolved.",
+            "",
+            "Before closeout, run `python scripts/validate_workflow.py --workspace .` and fix reported errors.",
             "",
         ]
     )
@@ -270,9 +309,16 @@ def detect_python_bin(workspace: Path) -> str | Path:
     return "python"
 
 
-def refresh_cursor_mcp_config(workspace: Path) -> None:
-    path = workspace / ".cursor" / "mcp.json"
-    payload = render_cursor_mcp_config(workspace)
+def refresh_codex_mcp_config(workspace: Path, force: bool = False) -> None:
+    path = workspace / ".codex" / "mcp.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    payload = render_codex_mcp_config(workspace)
+    if path.exists() and not force:
+        existing = json.loads(path.read_text(encoding="utf-8") or "{}")
+        existing.setdefault("mcpServers", {})
+        existing["mcpServers"][MCP_SERVER_NAME] = payload["mcpServers"][MCP_SERVER_NAME]
+        payload = existing
+    backup_if_forced(path, force)
     path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
@@ -286,32 +332,33 @@ def maybe_create_venv(workspace: Path, install_dev: bool) -> None:
     subprocess.run([str(python_bin), "-m", "pip", "install", "-e", extras], check=True, cwd=workspace)
 
 
-def bootstrap_workspace(workspace: Path, create_venv: bool, install_dev: bool) -> None:
+def bootstrap_workspace(workspace: Path, create_venv: bool, install_dev: bool, force: bool = False) -> None:
     if create_venv:
         maybe_create_venv(workspace, install_dev=install_dev)
     refresh_ai_context(workspace)
     ensure_coldstart_handoff(workspace)
-    refresh_status(workspace)
-    refresh_plan(workspace)
-    refresh_current_action(workspace)
-    refresh_cursor_mcp_config(workspace)
+    refresh_status(workspace, force=force)
+    refresh_plan(workspace, force=force)
+    refresh_current_action(workspace, force=force)
+    refresh_codex_mcp_config(workspace, force=force)
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Bootstrap the ai-solo-memory-template workspace.")
+    parser = argparse.ArgumentParser(description="Bootstrap the ai-solo-memory-template workspace for Codex.")
     parser.add_argument("--workspace", type=Path, default=Path("."), help="Path to the template workspace root.")
     parser.add_argument("--skip-venv", action="store_true", help="Skip creating .venv and installing package dependencies.")
     parser.add_argument("--install-dev", action="store_true", help="Install dev dependencies when creating the venv.")
+    parser.add_argument("--force", action="store_true", help="Rewrite template files and create .bak backups when they already exist.")
     return parser
 
 
 def main() -> None:
     args = build_parser().parse_args()
     workspace = args.workspace.resolve()
-    bootstrap_workspace(workspace, create_venv=not args.skip_venv, install_dev=args.install_dev)
+    bootstrap_workspace(workspace, create_venv=not args.skip_venv, install_dev=args.install_dev, force=args.force)
     print("Bootstrapped ai-solo-memory-template at", workspace)
-    print("Suggested Cursor MCP config:")
-    print(json.dumps(render_cursor_stdio_config(workspace), indent=2))
+    print("Suggested Codex MCP server config:")
+    print(json.dumps(render_codex_stdio_config(workspace), indent=2))
 
 
 if __name__ == "__main__":

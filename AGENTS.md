@@ -1,6 +1,6 @@
 # Workspace Instructions
 
-This project uses `AI_CONTEXT.md` as compact long-lived memory, the newest `COLDSTART_HANDOFF_*.md` as the detailed recovery pack, and `.ai-solo/` as active workflow memory.
+This project uses `AI_CONTEXT.md` as compact long-lived memory, the newest `COLDSTART_HANDOFF_*.md` as the detailed recovery pack, and `.ai-solo/` as active workflow memory for a Codex strong-model workflow.
 
 ## Start Of Session
 
@@ -15,7 +15,7 @@ Before doing substantive work:
 
 ## Default Workflow Roles
 
-One lead assistant owns the full change from start to finish.
+One Codex lead owns the full change from start to finish.
 
 The same assistant moves through these staged owners:
 
@@ -38,6 +38,9 @@ Do not split planning, implementation, review, or fix ownership across multiple 
   - the validation and test steps
   - open risks, ambiguities, or required approvals
   - a self-execution blueprint explaining how the assistant will carry out the work itself
+- Every plan should include frontmatter with `change_id`, `risk_level`, and `openspec_required`.
+- Use `risk_level: trivial` only for docs, comments, typo fixes, and single-file low-risk bug fixes.
+- Use `risk_level: formal` and `openspec_required: true` for new capabilities, API/schema/contract/auth/security changes, more than 3 production files, or work expected to exceed 45 minutes.
 
 ## Shared Memory Rules
 
@@ -50,6 +53,7 @@ Do not split planning, implementation, review, or fix ownership across multiple 
 - Do not invent task completion, review results, blockers, or test outcomes.
 - If `status.json` says `execution_gate` is `plan_then_execute_same_assistant`, the assistant must write the plan artifact before production code edits and may continue implementation only after blockers are resolved.
 - If ambiguity affects behavior, API, schema, security intent, evaluation protocol, or other decision-critical scope, stop and ask the user instead of guessing.
+- Prefer controlled MCP phase transitions when available. Do not skip from planning or execution directly to `done`.
 
 ## OpenSpec Gate
 
@@ -59,6 +63,10 @@ Use OpenSpec before implementation when any of the following are true:
 - The change touches API, schema, contract, auth, or security behavior.
 - The change spans more than 3 production files.
 - The implementation is expected to take more than 45 minutes.
+
+## Workflow Validation
+
+Run `python scripts/validate_workflow.py --workspace .` before marking a non-trivial change complete. Fix any reported errors before final closeout.
 
 ## End Of Each Meaningful Round
 
@@ -70,5 +78,6 @@ Before ending a meaningful round:
 4. Refresh `.ai-solo/plan.md` when the plan changed.
 5. Update `.ai-solo/current_action.md` if the next action changed.
 6. Append a structured event to `.ai-solo/events.jsonl`.
+7. Run `scripts/validate_workflow.py` for non-trivial changes.
 
 Keep updates concise and operational.

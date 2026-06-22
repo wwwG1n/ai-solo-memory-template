@@ -18,15 +18,15 @@ def make_temp_dir(prefix: str) -> Path:
     return path
 
 
-def seed_workspace(root: Path) -> SharedMemoryService:
+def seed_workspace(root: Path, phase: str = "review_pending", owner: str = "solo_review") -> SharedMemoryService:
     ai_solo = root / ".ai-solo"
     ai_solo.mkdir(parents=True, exist_ok=True)
     (root / "AI_CONTEXT.md").write_text("# AI Context Journal\n", encoding="utf-8")
     (ai_solo / "status.json").write_text(
         json.dumps(
             {
-                "phase": "review_pending",
-                "owner": "solo_review",
+                "phase": phase,
+                "owner": owner,
                 "change_id": "add-shared-memory",
                 "summary": "Ready for review.",
                 "updated_at": "2026-05-17T00:00:00Z",
@@ -49,7 +49,7 @@ def test_append_event_persists_jsonl() -> None:
     try:
         service = seed_workspace(workspace)
         event = service.append_event(
-            agent="cursor",
+            agent="codex",
             phase="planning",
             kind="plan_created",
             summary="Created a plan.",
@@ -57,7 +57,7 @@ def test_append_event_persists_jsonl() -> None:
             artifacts=["plan.md"],
         )
 
-        assert event["agent"] == "cursor"
+        assert event["agent"] == "codex"
         lines = (workspace / ".ai-solo" / "events.jsonl").read_text(encoding="utf-8").splitlines()
         assert len(lines) == 1
         payload = json.loads(lines[0])
@@ -70,7 +70,7 @@ def test_append_event_persists_jsonl() -> None:
 def test_update_status_rewrites_status_file() -> None:
     workspace = make_temp_dir("codex_test_ws_status_")
     try:
-        service = seed_workspace(workspace)
+        service = seed_workspace(workspace, phase="planning", owner="solo_plan")
         result = service.update_status(
             phase="executing",
             owner="solo_execute",
@@ -82,6 +82,26 @@ def test_update_status_rewrites_status_file() -> None:
         assert status_payload["phase"] == "executing"
         assert status_payload["owner"] == "solo_execute"
         assert result["status"]["change_id"] == "add-shared-memory"
+    finally:
+        shutil.rmtree(workspace, ignore_errors=True)
+
+
+def test_update_status_rejects_invalid_phase_transition() -> None:
+    workspace = make_temp_dir("codex_test_ws_bad_transition_")
+    try:
+        service = seed_workspace(workspace, phase="planning", owner="solo_plan")
+
+        try:
+            service.update_status(
+                phase="done",
+                owner="solo_review",
+                summary="Trying to skip the workflow.",
+                change_id="add-shared-memory",
+            )
+        except ValueError as exc:
+            assert "Unsupported phase transition" in str(exc)
+        else:
+            raise AssertionError("Expected invalid transition to be rejected")
     finally:
         shutil.rmtree(workspace, ignore_errors=True)
 
@@ -151,7 +171,7 @@ def test_search_events_filters_by_query_and_severity() -> None:
     try:
         service = seed_workspace(workspace)
         service.append_event(
-            agent="cursor",
+            agent="codex",
             phase="planning",
             kind="plan_created",
             summary="Create shared memory plan.",

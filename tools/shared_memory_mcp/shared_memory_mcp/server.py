@@ -74,6 +74,20 @@ def build_server(root: str | Path | None = None) -> FastMCP:
         )
 
     @mcp.tool()
+    def advance_phase(
+        phase: str,
+        summary: str,
+        change_id: str | None = None,
+        event_agent: str = "shared-memory-mcp",
+    ) -> dict[str, object]:
+        return service.advance_phase(
+            phase=phase,
+            summary=summary,
+            change_id=change_id,
+            event_agent=event_agent,
+        )
+
+    @mcp.tool()
     def render_action(
         target_agent: str,
         focus: str,
