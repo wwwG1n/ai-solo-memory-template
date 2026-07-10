@@ -10,6 +10,7 @@ Severity = Literal["info", "low", "medium", "high", "critical"]
 
 PHASES: set[str] = {"planning", "approved", "executing", "review_pending", "fix_pending", "done"}
 SEVERITIES: set[str] = {"info", "low", "medium", "high", "critical"}
+FINDING_STATUSES: set[str] = {"open", "reopened", "closed"}
 ALLOWED_PHASE_TRANSITIONS: dict[str, set[str]] = {
     "planning": {"planning", "approved", "executing"},
     "approved": {"approved", "executing", "planning"},
@@ -32,6 +33,7 @@ class WorkflowStatus:
     summary: str
     updated_at: str
     execution_gate: str = "plan_then_execute_same_assistant"
+    revision: int = 0
 
     def to_dict(self) -> dict[str, object]:
         return asdict(self)

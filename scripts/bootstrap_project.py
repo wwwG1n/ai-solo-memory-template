@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import subprocess
 import sys
 from datetime import datetime, timezone
@@ -93,7 +94,9 @@ def refresh_ai_context(workspace: Path) -> None:
     content = path.read_text(encoding="utf-8")
     now = utc_now()
     content = content.replace("REPLACE_WITH_PROJECT_ROOT", str(workspace))
-    content = content.replace("- Last updated: 2026-05-17 00:00:00 +00:00", f"- Last updated: {now}")
+    content, replacements = re.subn(r"(?m)^- Last updated:.*$", f"- Last updated: {now}", content, count=1)
+    if not replacements:
+        content = content.rstrip() + f"\n\n- Last updated: {now}\n"
     content = content.replace("- Context created: 2026-05-17 00:00:00 +00:00", f"- Context created: {now}")
     path.write_text(content, encoding="utf-8")
 
@@ -101,6 +104,9 @@ def refresh_ai_context(workspace: Path) -> None:
 def ensure_coldstart_handoff(workspace: Path) -> Path:
     existing = newest_handoff_path(workspace)
     if existing is not None:
+        content = existing.read_text(encoding="utf-8")
+        refreshed, replacements = re.subn(r"(?m)^- Last updated:.*$", f"- Last updated: {utc_now()}", content, count=1)
+        existing.write_text(refreshed if replacements else content.rstrip() + f"\n\n- Last updated: {utc_now()}\n", encoding="utf-8")
         return existing
 
     now = utc_now()
@@ -328,8 +334,11 @@ def maybe_create_venv(workspace: Path, install_dev: bool) -> None:
         subprocess.run([sys.executable, "-m", "venv", str(venv_dir)], check=True, cwd=workspace)
     python_bin = venv_dir / ("Scripts/python.exe" if sys.platform.startswith("win") else "bin/python")
     extras = ".[dev]" if install_dev else "."
-    subprocess.run([str(python_bin), "-m", "pip", "install", "--upgrade", "pip"], check=True, cwd=workspace)
-    subprocess.run([str(python_bin), "-m", "pip", "install", "-e", extras], check=True, cwd=workspace)
+    subprocess.run(
+        [str(python_bin), "-m", "pip", "install", "--upgrade-strategy", "only-if-needed", "-e", extras],
+        check=True,
+        cwd=workspace,
+    )
 
 
 def bootstrap_workspace(workspace: Path, create_venv: bool, install_dev: bool, force: bool = False) -> None:

@@ -60,6 +60,7 @@ def build_server(root: str | Path | None = None) -> FastMCP:
         phase: str,
         owner: str,
         summary: str,
+        expected_revision: int,
         change_id: str | None = None,
         event_agent: str = "shared-memory-mcp",
         event_kind: str = "status_update",
@@ -68,6 +69,7 @@ def build_server(root: str | Path | None = None) -> FastMCP:
             phase=phase,
             owner=owner,
             summary=summary,
+            expected_revision=expected_revision,
             change_id=change_id,
             event_agent=event_agent,
             event_kind=event_kind,
@@ -77,12 +79,14 @@ def build_server(root: str | Path | None = None) -> FastMCP:
     def advance_phase(
         phase: str,
         summary: str,
+        expected_revision: int,
         change_id: str | None = None,
         event_agent: str = "shared-memory-mcp",
     ) -> dict[str, object]:
         return service.advance_phase(
             phase=phase,
             summary=summary,
+            expected_revision=expected_revision,
             change_id=change_id,
             event_agent=event_agent,
         )
@@ -108,12 +112,18 @@ def build_server(root: str | Path | None = None) -> FastMCP:
         reviewer: str,
         findings: list[dict[str, Any]],
         summary: str,
+        expected_revision: int,
+        reviewed_revision: str,
+        evidence: list[str],
         change_id: str | None = None,
     ) -> dict[str, object]:
         return service.record_review(
             reviewer=reviewer,
             findings=findings,
             summary=summary,
+            expected_revision=expected_revision,
+            reviewed_revision=reviewed_revision,
+            evidence=evidence,
             change_id=change_id,
         )
 
